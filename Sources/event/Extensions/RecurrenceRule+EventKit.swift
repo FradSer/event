@@ -25,6 +25,11 @@
       if let endDateValue = ekRule.recurrenceEnd?.endDate {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
+        // `endDate` is a Gregorian calendar day in every locale, like the
+        // strings `Date.validated(dateString:)` parses. A formatter on the
+        // user's system calendar would report 2027-12-31 as 2570-12-31.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
         endDate = formatter.string(from: endDateValue)
       } else {
         endDate = nil

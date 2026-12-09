@@ -6,10 +6,13 @@ import XCTest
 final class DateComponentsBuilderTests: XCTestCase {
 
   func testBuild() {
-    // Create a date explicitly so we know its exact components
+    // Create a date explicitly so we know its exact components. The formatter is
+    // pinned to the Gregorian calendar so the instant is the same on every host.
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
     formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     let date = formatter.date(from: "2026-03-08 15:45:00")!
     let timeZone = TimeZone(identifier: "UTC")!
 
@@ -28,6 +31,8 @@ final class DateComponentsBuilderTests: XCTestCase {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd"
     formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     let date = formatter.date(from: "2026-03-08")!
     let timeZone = TimeZone(identifier: "UTC")!
 

@@ -15,6 +15,10 @@
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.timeZone = formattingTimeZone
+        // Gregorian: `CalendarService` parses these strings with a Gregorian
+        // formatter, so a system-calendar year here would not round-trip.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
 
         let start = ekEvent.startDate ?? Date()
         let end = ekEvent.endDate ?? start
@@ -26,6 +30,8 @@
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         formatter.timeZone = formattingTimeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
 
         let start = ekEvent.startDate ?? Date()
         let end = ekEvent.endDate ?? start

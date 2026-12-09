@@ -117,11 +117,16 @@ public enum DateValidator {
     components.day = day
     components.timeZone = TimeZone.current
 
-    guard let date = Calendar.current.date(from: components) else {
+    // Gregorian, like every other date string this validator accepts: the
+    // system calendar would judge leap years and month lengths by its own rules.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone.current
+
+    guard let date = calendar.date(from: components) else {
       return false
     }
 
-    let resultComponents = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    let resultComponents = calendar.dateComponents([.year, .month, .day], from: date)
     return resultComponents.year == year && resultComponents.month == month
       && resultComponents.day == day
   }

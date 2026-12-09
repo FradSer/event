@@ -4,10 +4,17 @@ import Foundation
 
 extension DateFormatter {
   /// Standard date-time formatter: yyyy-MM-dd HH:mm:ss
+  ///
+  /// Pinned to the Gregorian calendar: every date string the CLI reads or
+  /// writes is a Gregorian wall-clock value (`DateValidator` parses them that
+  /// way), and the default calendar would render the user's system calendar's
+  /// year instead — 2026 as 2569 on a Buddhist system.
   public static let eventDateTime: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
     formatter.timeZone = .current
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     return formatter
   }()
 
@@ -16,6 +23,8 @@ extension DateFormatter {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd"
     formatter.timeZone = .current
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     return formatter
   }()
 

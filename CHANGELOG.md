@@ -6,6 +6,10 @@
 - Add `--recurrence` (with `--recurrence-interval/-end/-count/-days/-days-of-month/-months`) and `--clear-recurrence` to `reminders create` / `update` (app)
 - Add `occurrenceCount` to `recurrenceRules` in JSON output (mod)
 
+### Fixed
+- Build reminder due/start date components and read back recurrence end dates on the Gregorian calendar; on a Mac using a non-Gregorian system calendar an all-day due date of 2027-01-15 was stored as year 2570 and a rule end date of 2027-12-31 was reported as 2570-12-31 (app)
+- Format calendar event dates and the shared `yyyy-MM-dd` / `yyyy-MM-dd HH:mm:ss` formatters on the Gregorian calendar, so event reads and default calendar windows no longer report the system calendar's year (app)
+
 ## [0.9.0] - 2026-10-23
 
 ### Added

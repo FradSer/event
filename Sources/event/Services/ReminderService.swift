@@ -319,6 +319,12 @@
       return DateComponentsBuilder.build(from: date, timeZone: .current)
     }
 
+    /// True when the start date sits on the due date's day, as EventKit sets it on creation.
+    static func startFollowsDue(start: DateComponents?, due: DateComponents?) -> Bool {
+      guard let start, let due else { return false }
+      return start.year == due.year && start.month == due.month && start.day == due.day
+    }
+
     /// Create reminder via EventKit (basic properties only)
     private func createViaEventKit(
       title: String,
@@ -414,6 +420,9 @@
       // The fallback is handled in postProcessReminder if shortcuts are disabled
       // Let EventKit create the item first, URL will be added later
 
+      let startFollowsDue = Self.startFollowsDue(
+        start: ekReminder.startDateComponents, due: ekReminder.dueDateComponents)
+
       if clearDue {
         ekReminder.dueDateComponents = nil
       } else if let dueDateString = dueDate {
@@ -424,6 +433,9 @@
         ekReminder.startDateComponents = nil
       } else if let startDateString = startDate {
         ekReminder.startDateComponents = try Self.reminderDateComponents(from: startDateString)
+      } else if let dueDateString = dueDate, !clearDue, startFollowsDue {
+        // Otherwise the reminder still shows up on the old day.
+        ekReminder.startDateComponents = try Self.reminderDateComponents(from: dueDateString)
       }
 
       if let priority = priority {

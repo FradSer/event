@@ -136,6 +136,34 @@
       XCTAssertThrowsError(try ReminderService.reminderDateComponents(from: "26.08.2026"))
     }
 
+    // MARK: - startFollowsDue
+
+    func testStartOnDueDayFollowsDue() throws {
+      let due = try ReminderService.reminderDateComponents(from: "2026-08-26")
+      let start = try ReminderService.reminderDateComponents(from: "2026-08-26 09:00:00")
+
+      XCTAssertTrue(ReminderService.startFollowsDue(start: start, due: due))
+    }
+
+    func testStartOnOtherDayDoesNotFollowDue() throws {
+      let due = try ReminderService.reminderDateComponents(from: "2026-08-26")
+      let start = try ReminderService.reminderDateComponents(from: "2026-08-20")
+
+      XCTAssertFalse(ReminderService.startFollowsDue(start: start, due: due))
+    }
+
+    func testMissingStartOrDueDoesNotFollowDue() throws {
+      let date = try ReminderService.reminderDateComponents(from: "2026-08-26")
+
+      XCTAssertFalse(ReminderService.startFollowsDue(start: nil, due: date))
+      XCTAssertFalse(ReminderService.startFollowsDue(start: date, due: nil))
+    }
+
+    func testPartialDatesDoNotFollowDue() {
+      let monthOnly = DateComponents(year: 2026, month: 8)
+      XCTAssertFalse(ReminderService.startFollowsDue(start: monthOnly, due: monthOnly))
+    }
+
     // MARK: - Reminder mapping
 
     func testAllDayReminderIsReadBackAsDateOnly() {

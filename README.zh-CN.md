@@ -81,6 +81,14 @@ event reminders create --title "购买日用品" --tags "购物,紧急"
 # 标记提醒事项为已完成
 event reminders update --id <REMINDER_ID> --completed
 
+# 在到期时及提前一小时提醒(需要带时间的截止日期;默认不添加提醒)
+event reminders create --title "给银行打电话" --due "2026-10-01 09:00:00" --alarm 0 --alarm 60
+
+# 替换、追加或清除定时提醒(保留位置提醒)
+event reminders update --id <REMINDER_ID> --alarm 15
+event reminders update --id <REMINDER_ID> --add-alarm 1440
+event reminders update --id <REMINDER_ID> --clear-alarms
+
 # 删除提醒事项
 event reminders delete --id <REMINDER_ID>
 ```

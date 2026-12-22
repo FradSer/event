@@ -83,6 +83,7 @@ All commands support the `--json` flag to output results in JSON format, which i
 - Remove location alarms: `event reminders update --id <UUID> --clear-location`
 - Repeat rule (needs a due date; also on `create`): `event reminders update --id <UUID> --recurrence weekly --recurrence-days mon,wed` (`--recurrence` is `daily|weekly|monthly|yearly`; optional `--recurrence-interval N`, `--recurrence-end yyyy-MM-dd` or `--recurrence-count N`, `--recurrence-days-of-month` for monthly, `--recurrence-months` for yearly, `--recurrence-positions` to pick among the matching days)
 - Remove a repeat rule: `event reminders update --id <UUID> --clear-recurrence`
+- Time alerts, in minutes before due (`0` = at due time; need a timed due date; repeatable): `--alarm 0 --alarm 60` on `create` or `update` (on `update` it replaces), `event reminders update --id <UUID> --add-alarm 1440` to append, `--clear-alarms` to remove (location alarms are kept). Nothing is added by default, so pass `--alarm 0` for a reminder that should notify.
 
 ### Delete Reminders
 - Delete by ID: `event reminders delete --id <UUID>`

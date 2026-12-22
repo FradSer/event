@@ -71,7 +71,7 @@
 
       XCTAssertEqual(
         ReminderListMover.movedReminderID(
-          in: candidates, title: "Milk", creationDate: created),
+          in: candidates, title: "Milk", creationDate: created, excluding: []),
         "match")
     }
 
@@ -79,21 +79,24 @@
       let candidates = [candidate("a", "Milk", created.addingTimeInterval(60))]
 
       XCTAssertNil(
-        ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: created, excluding: []))
     }
 
     func testMovedReminderReturnsNilWhenAmbiguous() {
       let candidates = [candidate("a", "Milk", created), candidate("b", "Milk", created)]
 
       XCTAssertNil(
-        ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: created, excluding: []))
     }
 
     func testMovedReminderReturnsNilWithoutCreationDate() {
       let candidates = [candidate("a", "Milk", nil)]
 
       XCTAssertNil(
-        ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: nil))
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: nil, excluding: []))
     }
 
     func testMovedReminderToleratesSubsecondCreationDateDifference() {
@@ -101,7 +104,8 @@
         let candidates = [candidate("a", "Milk", created.addingTimeInterval(offset))]
 
         XCTAssertEqual(
-          ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created),
+          ReminderListMover.movedReminderID(
+            in: candidates, title: "Milk", creationDate: created, excluding: []),
           "a")
       }
     }
@@ -111,7 +115,8 @@
         let candidates = [candidate("a", "Milk", created.addingTimeInterval(offset))]
 
         XCTAssertNil(
-          ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+          ReminderListMover.movedReminderID(
+            in: candidates, title: "Milk", creationDate: created, excluding: []))
       }
     }
 
@@ -122,7 +127,66 @@
       ]
 
       XCTAssertNil(
-        ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: created, excluding: []))
+    }
+
+    func testMovedReminderIgnoresReminderAlreadyInTargetList() {
+      let candidates = [candidate("old", "Milk", created)]
+
+      XCTAssertNil(
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: created, excluding: ["old"]))
+    }
+
+    func testMovedReminderPicksNewOneBesidePreexistingMatch() {
+      let candidates = [
+        candidate("old", "Milk", created),
+        candidate("moved", "Milk", created.addingTimeInterval(0.4)),
+      ]
+
+      XCTAssertEqual(
+        ReminderListMover.movedReminderID(
+          in: candidates, title: "Milk", creationDate: created, excluding: ["old"]),
+        "moved")
+    }
+
+    // MARK: - Errors after a move
+
+    func testErrorAfterMoveNamesListAndFinalID() {
+      let cause = EventCLIError.notFound("gone")
+
+      let error = ReminderListMover.errorAfterMove(cause, movedTo: "Work", id: "NEW-ID")
+
+      guard case EventCLIError.eventKitError(let message) = error else {
+        return XCTFail("Unexpected error: \(error)")
+      }
+      XCTAssertEqual(
+        message,
+        ReminderListMover.movedButNotSavedMessage(
+          listName: "Work", movedID: "NEW-ID", underlying: cause))
+    }
+
+    func testErrorWithoutMoveIsUnchanged() {
+      let cause = NSError(domain: "other", code: 7)
+
+      let error = ReminderListMover.errorAfterMove(cause, movedTo: nil, id: "ID")
+
+      XCTAssertEqual(error as NSError, cause)
+    }
+
+    // MARK: - URL saved with the other edits
+
+    func testDirectURLOnlyWhenShortcutsAreDisabled() {
+      XCTAssertEqual(
+        ReminderService.directURL("https://example.com", useShortcuts: false),
+        URL(string: "https://example.com"))
+      XCTAssertNil(ReminderService.directURL("https://example.com", useShortcuts: true))
+    }
+
+    func testDirectURLIgnoresMissingOrInvalidURL() {
+      XCTAssertNil(ReminderService.directURL(nil, useShortcuts: false))
+      XCTAssertNil(ReminderService.directURL("", useShortcuts: false))
     }
 
     // MARK: - listIDToMoveTo
@@ -220,6 +284,29 @@
 
       XCTAssertTrue(message.contains("timed out"), message)
       XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
+    func testRunKillsChildThatIgnoresSIGTERM() {
+      let start = Date()
+      let message = failureMessage("trap '' TERM; exec sleep 8", timeout: 0.3)
+
+      XCTAssertTrue(message.contains("timed out"), message)
+      XCTAssertLessThan(Date().timeIntervalSince(start), 6)
+    }
+
+    func testRunDoesNotWaitForGrandchildHoldingStderr() {
+      let start = Date()
+      let message = failureMessage("sleep 8 & echo kaboom >&2; exit 1")
+
+      XCTAssertTrue(message.contains("kaboom"), message)
+      XCTAssertLessThan(Date().timeIntervalSince(start), 6)
+    }
+
+    func testAppleScriptTimeoutFitsInsideTheCallerLimit() {
+      let lookup: TimeInterval = 5
+
+      XCTAssertLessThan(
+        ReminderListMover.appleScriptTimeout + ReminderListMover.killGrace + lookup, 30)
     }
   }
 

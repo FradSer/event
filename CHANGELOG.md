@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Add `--alarm` to `reminders create` and `--alarm` / `--add-alarm` / `--clear-alarms` to `reminders update`, in minutes before the due time (app)
 - Add `--recurrence` (with `--recurrence-interval/-end/-count/-days/-days-of-month/-months`) and `--clear-recurrence` to `reminders create` / `update` (app)
 - Add `occurrenceCount` to `recurrenceRules` in JSON output (mod)
 - Add `--recurrence-positions` to `reminders create` / `update`, e.g. the first weekday of the month (app)

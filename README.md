@@ -83,6 +83,14 @@ event reminders create --title "Buy groceries" --tags "shopping,urgent"
 # Mark reminder complete
 event reminders update --id <REMINDER_ID> --completed
 
+# Alert at the due time and an hour before (needs a timed due date; no alarm is added by default)
+event reminders create --title "Call the bank" --due "2026-10-01 09:00:00" --alarm 0 --alarm 60
+
+# Replace, add to, or remove the time alerts (location alarms are kept)
+event reminders update --id <REMINDER_ID> --alarm 15
+event reminders update --id <REMINDER_ID> --add-alarm 1440
+event reminders update --id <REMINDER_ID> --clear-alarms
+
 # Repeat monthly (a repeat rule needs a due date)
 event reminders create --title "Pay rent" --due "2026-10-01 09:00:00" --recurrence monthly
 

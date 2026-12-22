@@ -80,6 +80,7 @@
       flagged: Bool? = nil,
       locationTrigger: LocationTrigger? = nil,
       recurrenceRule: RecurrenceRule? = nil,
+      alarmMinutes: [Int]? = nil,
       useShortcuts: Bool = true
     ) async throws -> Reminder {
       try await permissionService.ensureRemindersAccess()
@@ -93,7 +94,8 @@
         dueDate: dueDate,
         priority: priority,
         locationTrigger: locationTrigger,
-        recurrenceRule: recurrenceRule
+        recurrenceRule: recurrenceRule,
+        alarmMinutes: alarmMinutes
       )
 
       // Step 2: Post-process with advanced features if needed (tags, flagged, parentTitle, url)
@@ -131,6 +133,8 @@
       clearLocation: Bool = false,
       recurrenceRule: RecurrenceRule? = nil,
       clearRecurrence: Bool = false,
+      alarmMinutes: [Int]? = nil,
+      addAlarmMinutes: [Int]? = nil,
       useShortcuts: Bool = true
     ) async throws -> Reminder {
       try await permissionService.ensureRemindersAccess()
@@ -150,7 +154,9 @@
         locationTrigger: locationTrigger,
         clearLocation: clearLocation,
         recurrenceRule: recurrenceRule,
-        clearRecurrence: clearRecurrence
+        clearRecurrence: clearRecurrence,
+        alarmMinutes: alarmMinutes,
+        addAlarmMinutes: addAlarmMinutes
       )
 
       // Step 2: Post-process with advanced features if needed
@@ -328,7 +334,8 @@
       dueDate: String?,
       priority: Int?,
       locationTrigger: LocationTrigger?,
-      recurrenceRule: RecurrenceRule?
+      recurrenceRule: RecurrenceRule?,
+      alarmMinutes: [Int]?
     ) throws -> String {
       let ekReminder = EKReminder(eventStore: eventStore)
       ekReminder.title = title
@@ -373,6 +380,11 @@
         try ekReminder.setRecurrenceRule(rule)
       }
 
+      // Time-based alarms (need the due date set above)
+      if let alarmMinutes {
+        try ekReminder.setTimeAlarms(minutesBeforeDue: alarmMinutes)
+      }
+
       try eventStore.save(ekReminder, commit: true)
       return ekReminder.calendarItemIdentifier
     }
@@ -392,7 +404,9 @@
       locationTrigger: LocationTrigger?,
       clearLocation: Bool,
       recurrenceRule: RecurrenceRule?,
-      clearRecurrence: Bool
+      clearRecurrence: Bool,
+      alarmMinutes: [Int]?,
+      addAlarmMinutes: [Int]?
     ) throws {
       guard let ekReminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
         throw EventCLIError.notFound("Reminder with ID '\(id)' not found")
@@ -445,6 +459,15 @@
         ekReminder.recurrenceRules = nil
       } else if let rule = recurrenceRule {
         try ekReminder.setRecurrenceRule(rule)
+      }
+
+      // Time-based alarms: replace ([] clears) or append. After the due-date change, so
+      // --due and --alarm can be given together. Location alarms are preserved.
+      if let alarmMinutes {
+        try ekReminder.setTimeAlarms(minutesBeforeDue: alarmMinutes)
+      }
+      if let addAlarmMinutes {
+        try ekReminder.addTimeAlarms(minutesBeforeDue: addAlarmMinutes)
       }
 
       try eventStore.save(ekReminder, commit: true)

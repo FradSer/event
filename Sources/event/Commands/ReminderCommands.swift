@@ -470,6 +470,9 @@ struct ReminderCommands: AsyncParsableCommand {
     @Flag(name: .long, help: "Remove the repeat rule")
     var clearRecurrence = false
 
+    @Option(name: .shortAndLong, help: "Move to this list")
+    var list: String?
+
     @Flag(name: .long, help: "Disable Shortcut integration")
     var noShortcuts = false
 
@@ -519,6 +522,7 @@ struct ReminderCommands: AsyncParsableCommand {
           clearLocation: clearLocation,
           recurrenceRule: recurrenceRule,
           clearRecurrence: clearRecurrence,
+          listName: list,
           useShortcuts: !noShortcuts
         )
       #else
@@ -537,11 +541,11 @@ struct ReminderCommands: AsyncParsableCommand {
         let reminder = try await backend.updateReminder(id: id, params: params)
         if tags != nil || parentTitle != nil || flagged != nil
           || locationOptions.isPresent || clearLocation || recurrenceOptions.isPresent
-          || clearRecurrence || noShortcuts
+          || clearRecurrence || list != nil || noShortcuts
         {
           DiagnosticNote.write(
-            "Note: tags, parentTitle, flagged, location triggers, recurrence, and shortcuts are "
-              + "macOS-only features.\n"
+            "Note: tags, parentTitle, flagged, location triggers, recurrence, list moves, and "
+              + "shortcuts are macOS-only features.\n"
           )
         }
       #endif

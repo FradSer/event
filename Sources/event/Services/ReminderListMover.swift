@@ -36,14 +36,44 @@
       ["-e", script, reminderID, listID]
     }
 
-    /// The only candidate with this title and creation date, or `nil` when there is
-    /// none or more than one.
+    /// The only candidate with this title and a creation date less than a second away,
+    /// or `nil` when there is none or more than one.
     static func movedReminderID(
       in candidates: [Candidate], title: String?, creationDate: Date?
     ) -> String? {
       guard let creationDate else { return nil }
-      let matches = candidates.filter { $0.title == title && $0.creationDate == creationDate }
+      let matches = candidates.filter {
+        guard $0.title == title, let date = $0.creationDate else { return false }
+        return abs(date.timeIntervalSince(creationDate)) < 1
+      }
       return matches.count == 1 ? matches[0].id : nil
+    }
+
+    /// The list to move to among those sharing the requested name: `nil` (no move) if
+    /// the reminder is already in one of them, else the first.
+    static func listIDToMoveTo(namedIDs: [String], currentID: String?) -> String? {
+      if let currentID, namedIDs.contains(currentID) {
+        return nil
+      }
+      return namedIDs.first
+    }
+
+    static func movedButNotSavedMessage(listName: String, movedID: String, underlying: Error)
+      -> String
+    {
+      "The reminder was moved to '\(listName)' (ID: \(movedID)), but the other changes were not "
+        + "saved: \(underlying.localizedDescription). Do not repeat the move; retry the other "
+        + "changes with this ID."
+    }
+
+    /// Sleep, returning `false` instead of throwing when the task is cancelled.
+    static func pause(for duration: Duration) async -> Bool {
+      do {
+        try await Task.sleep(for: duration)
+        return true
+      } catch {
+        return false
+      }
     }
 
     static func moveWithAppleScript(reminderID: String, listID: String) throws {

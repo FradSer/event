@@ -137,7 +137,7 @@
       try await permissionService.ensureRemindersAccess()
 
       // Step 1: Update basic properties via EventKit. A list move can change the ID.
-      let finalID = try await updateViaEventKit(
+      let (finalID, movedTo) = try await updateViaEventKit(
         id: id,
         title: title,
         completed: completed,
@@ -152,23 +152,30 @@
         clearLocation: clearLocation,
         recurrenceRule: recurrenceRule,
         clearRecurrence: clearRecurrence,
-        listName: listName
+        listName: listName,
+        useShortcuts: useShortcuts
       )
 
-      // Step 2: Post-process with advanced features if needed
-      if needsAdvancedProcessing(tags: tags, parentTitle: parentTitle, flagged: flagged, url: url) {
-        try await postProcessReminder(
-          id: finalID,
-          tags: tags,
-          parentTitle: parentTitle,
-          flagged: flagged,
-          url: url,
-          useShortcuts: useShortcuts
-        )
-      }
+      do {
+        // Step 2: Post-process with advanced features if needed
+        if needsAdvancedProcessing(tags: tags, parentTitle: parentTitle, flagged: flagged, url: url)
+        {
+          try await postProcessReminder(
+            id: finalID,
+            tags: tags,
+            parentTitle: parentTitle,
+            flagged: flagged,
+            url: url,
+            useShortcuts: useShortcuts,
+            urlAlreadySaved: Self.directURL(url, useShortcuts: useShortcuts) != nil
+          )
+        }
 
-      // Step 3: Fetch and return final state
-      return try fetchReminder(id: finalID)
+        // Step 3: Fetch and return final state
+        return try fetchReminder(id: finalID)
+      } catch {
+        throw ReminderListMover.errorAfterMove(error, movedTo: movedTo, id: finalID)
+      }
     }
 
     /// Search reminders by keyword in title and notes
@@ -220,7 +227,8 @@
       parentTitle: String?,
       flagged: Bool?,
       url: String?,
-      useShortcuts: Bool
+      useShortcuts: Bool,
+      urlAlreadySaved: Bool = false
     ) async throws {
       // Get reminder details for shortcut
       guard let ekReminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
@@ -242,7 +250,7 @@
           )
         }
         // Fallback for URL if shortcuts are disabled
-        if let url = url, let validURL = URL(string: url) {
+        if !urlAlreadySaved, let url = url, let validURL = URL(string: url) {
           ekReminder.url = validURL
           try eventStore.save(ekReminder, commit: true)
         }
@@ -304,6 +312,13 @@
         ekReminder.url = validURL
         try eventStore.save(ekReminder, commit: true)
       }
+    }
+
+    /// The URL an update writes itself, in the same save as its other edits: only when
+    /// the Shortcut, which otherwise sets it, is disabled. An invalid URL is ignored.
+    static func directURL(_ url: String?, useShortcuts: Bool) -> URL? {
+      guard !useShortcuts, let url else { return nil }
+      return URL(string: url)
     }
 
     /// Build the DateComponents for a reminder due/start date.
@@ -379,8 +394,9 @@
       return ekReminder.calendarItemIdentifier
     }
 
-    /// Update reminder via EventKit (basic properties only) and return its ID,
-    /// which differs from `id` only if a list move had to go through AppleScript.
+    /// Update reminder via EventKit (basic properties only). Returns its ID, which
+    /// differs from `id` only if a list move had to go through AppleScript, and the
+    /// name of the list it moved to, or `nil` if it did not move.
     private func updateViaEventKit(
       id: String,
       title: String?,
@@ -396,8 +412,9 @@
       clearLocation: Bool,
       recurrenceRule: RecurrenceRule?,
       clearRecurrence: Bool,
-      listName: String?
-    ) async throws -> String {
+      listName: String?,
+      useShortcuts: Bool
+    ) async throws -> (id: String, movedTo: String?) {
       guard let ekReminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
         throw EventCLIError.notFound("Reminder with ID '\(id)' not found")
       }
@@ -417,9 +434,10 @@
           ekReminder.notes = notes
         }
 
-        // We no longer set URL here since it's handled by Shortcuts for better compatibility
-        // The fallback is handled in postProcessReminder if shortcuts are disabled
-        // Let EventKit create the item first, URL will be added later
+        // Shortcuts, when enabled, set the URL in postProcessReminder.
+        if let directURL = Self.directURL(url, useShortcuts: useShortcuts) {
+          ekReminder.url = directURL
+        }
 
         if clearDue {
           ekReminder.dueDateComponents = nil
@@ -477,7 +495,7 @@
 
       do {
         try eventStore.save(ekReminder, commit: true)
-        return id
+        return (id, targetListID == nil ? nil : listName)
       } catch {
         guard let listName, let targetListID, ReminderListMover.isCrossListRejection(error)
         else {
@@ -486,26 +504,31 @@
         // EventKit refused the move: discard the unsaved changes, move with
         // AppleScript, then save the other edits on the moved reminder.
         eventStore.reset()
+        // Without these, the re-read could mistake a reminder already there for this one.
+        guard let existing = await reminderCandidates(listID: targetListID) else {
+          throw EventCLIError.eventKitError(
+            "Could not read list '\(listName)', so the reminder was not moved.")
+        }
         try ReminderListMover.moveWithAppleScript(reminderID: id, listID: targetListID)
         let moved = try await findMovedReminder(
-          originalID: id, listID: targetListID, title: originalTitle, creationDate: creationDate)
+          originalID: id, listID: targetListID, title: originalTitle, creationDate: creationDate,
+          excluding: Set(existing.map(\.id)))
         let movedID = moved.calendarItemIdentifier
         do {
           try applyEdits(to: moved)
           try eventStore.save(moved, commit: true)
         } catch {
-          throw EventCLIError.eventKitError(
-            ReminderListMover.movedButNotSavedMessage(
-              listName: listName, movedID: movedID, underlying: error))
+          throw ReminderListMover.errorAfterMove(error, movedTo: listName, id: movedID)
         }
-        return movedID
+        return (movedID, listName)
       }
     }
 
     /// Re-read a reminder after an AppleScript move, retrying while the store
     /// catches up.
     private func findMovedReminder(
-      originalID: String, listID: String, title: String?, creationDate: Date?
+      originalID: String, listID: String, title: String?, creationDate: Date?,
+      excluding: Set<String>
     ) async throws -> EKReminder {
       for _ in 0..<10 {
         eventStore.reset()
@@ -514,8 +537,9 @@
         {
           return reminder
         }
-        if let movedID = await findReminderID(
-          listID: listID, title: title, creationDate: creationDate),
+        if let movedID = ReminderListMover.movedReminderID(
+          in: await reminderCandidates(listID: listID) ?? [], title: title,
+          creationDate: creationDate, excluding: excluding),
           let reminder = eventStore.calendarItem(withIdentifier: movedID) as? EKReminder
         {
           return reminder
@@ -529,20 +553,17 @@
       )
     }
 
-    private func findReminderID(listID: String, title: String?, creationDate: Date?) async
-      -> String?
-    {
+    /// What identifies each reminder in a list, or `nil` if the list cannot be read.
+    private func reminderCandidates(listID: String) async -> [ReminderListMover.Candidate]? {
       guard let calendar = eventStore.calendar(withIdentifier: listID) else { return nil }
       let predicate = eventStore.predicateForReminders(in: [calendar])
       return await withCheckedContinuation { continuation in
         eventStore.fetchReminders(matching: predicate) { ekReminders in
-          let candidates = (ekReminders ?? []).map {
-            ReminderListMover.Candidate(
-              id: $0.calendarItemIdentifier, title: $0.title, creationDate: $0.creationDate)
-          }
           continuation.resume(
-            returning: ReminderListMover.movedReminderID(
-              in: candidates, title: title, creationDate: creationDate))
+            returning: ekReminders?.map {
+              ReminderListMover.Candidate(
+                id: $0.calendarItemIdentifier, title: $0.title, creationDate: $0.creationDate)
+            })
         }
       }
     }

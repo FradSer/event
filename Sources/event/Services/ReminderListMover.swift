@@ -37,13 +37,16 @@
     }
 
     /// The only candidate with this title and a creation date less than a second away,
-    /// or `nil` when there is none or more than one.
+    /// or `nil` when there is none or more than one. `excluding` holds the IDs that
+    /// were in the target list before the move, which cannot be the moved reminder.
     static func movedReminderID(
-      in candidates: [Candidate], title: String?, creationDate: Date?
+      in candidates: [Candidate], title: String?, creationDate: Date?, excluding: Set<String>
     ) -> String? {
       guard let creationDate else { return nil }
       let matches = candidates.filter {
-        guard $0.title == title, let date = $0.creationDate else { return false }
+        guard !excluding.contains($0.id), $0.title == title, let date = $0.creationDate else {
+          return false
+        }
         return abs(date.timeIntervalSince(creationDate)) < 1
       }
       return matches.count == 1 ? matches[0].id : nil
@@ -76,30 +79,51 @@
       }
     }
 
+    // The MCP server kills this CLI after 30 s: timeout, kill grace and re-read must fit.
+    static let appleScriptTimeout: TimeInterval = 20
+    static let killGrace: TimeInterval = 2
+
+    /// Once the move has happened, replace a bare error with one that says so.
+    static func errorAfterMove(_ error: Error, movedTo listName: String?, id: String) -> Error {
+      guard let listName else { return error }
+      return EventCLIError.eventKitError(
+        movedButNotSavedMessage(listName: listName, movedID: id, underlying: error))
+    }
+
     static func moveWithAppleScript(reminderID: String, listID: String) throws {
       try run(
         executable: URL(fileURLWithPath: "/usr/bin/osascript"),
         arguments: osascriptArguments(reminderID: reminderID, listID: listID),
-        timeout: 60
+        timeout: appleScriptTimeout
       )
     }
 
     /// Run a process, discarding stdout and reporting stderr if it fails.
     static func run(executable: URL, arguments: [String], timeout: TimeInterval) throws {
+      // stderr goes to a file, not a pipe: a pipe can fill up and block the child, and
+      // reading it would wait on any grandchild that outlives the child.
+      let errorFile = FileManager.default.temporaryDirectory
+        .appendingPathComponent("event-stderr-\(UUID().uuidString)")
+      try Data().write(to: errorFile)
+      defer { try? FileManager.default.removeItem(at: errorFile) }
+      let errorHandle = try FileHandle(forWritingTo: errorFile)
+      defer { try? errorHandle.close() }
+
       let process = Process()
-      let errorPipe = Pipe()
       process.executableURL = executable
       process.arguments = arguments
       process.standardOutput = FileHandle.nullDevice
-      process.standardError = errorPipe
+      process.standardError = errorHandle
       try process.run()
 
       let terminator = DispatchWorkItem { process.terminate() }
+      let killer = DispatchWorkItem { _ = kill(process.processIdentifier, SIGKILL) }
       DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: terminator)
-      // Drain stderr before waiting: a full pipe would block the child forever.
-      let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+      DispatchQueue.global().asyncAfter(deadline: .now() + timeout + killGrace, execute: killer)
       process.waitUntilExit()
       terminator.cancel()
+      killer.cancel()
+      let errorData = try Data(contentsOf: errorFile)
 
       if process.terminationReason == .uncaughtSignal {
         throw EventCLIError.eventKitError(

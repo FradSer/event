@@ -40,4 +40,14 @@ final class ReminderCommandsTests: XCTestCase {
 
     XCTAssertFalse((command as? ReminderCommands.Create)?.noShortcuts ?? true)
   }
+
+  func testUpdateParsesListLongAndShortFlags() throws {
+    for flag in ["--list", "-l"] {
+      let command = try EventCLI.parseAsRoot([
+        "reminders", "update", "--id", "reminder-id", flag, "Groceries",
+      ])
+
+      XCTAssertEqual((command as? ReminderCommands.Update)?.list, "Groceries")
+    }
+  }
 }

@@ -83,6 +83,10 @@ event reminders create --title "Buy groceries" --tags "shopping,urgent"
 # Mark reminder complete
 event reminders update --id <REMINDER_ID> --completed
 
+# Move to another list (macOS). If EventKit refuses the move, AppleScript is used
+# instead: macOS asks for Automation access to Reminders, and the ID may change
+event reminders update --id <REMINDER_ID> --list "Work"
+
 # Repeat monthly (a repeat rule needs a due date)
 event reminders create --title "Pay rent" --due "2026-10-01 09:00:00" --recurrence monthly
 

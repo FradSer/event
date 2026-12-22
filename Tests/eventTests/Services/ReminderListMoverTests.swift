@@ -96,6 +96,82 @@
         ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: nil))
     }
 
+    func testMovedReminderToleratesSubsecondCreationDateDifference() {
+      for offset in [0.4, -0.4] {
+        let candidates = [candidate("a", "Milk", created.addingTimeInterval(offset))]
+
+        XCTAssertEqual(
+          ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created),
+          "a")
+      }
+    }
+
+    func testMovedReminderRejectsCreationDateOutsideTolerance() {
+      for offset in [1, 2, -2] as [TimeInterval] {
+        let candidates = [candidate("a", "Milk", created.addingTimeInterval(offset))]
+
+        XCTAssertNil(
+          ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+      }
+    }
+
+    func testMovedReminderReturnsNilForTwoCandidatesWithinTolerance() {
+      let candidates = [
+        candidate("a", "Milk", created),
+        candidate("b", "Milk", created.addingTimeInterval(0.4)),
+      ]
+
+      XCTAssertNil(
+        ReminderListMover.movedReminderID(in: candidates, title: "Milk", creationDate: created))
+    }
+
+    // MARK: - listIDToMoveTo
+
+    func testListChoiceUsesFirstMatch() {
+      XCTAssertEqual(
+        ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "c"), "a")
+      XCTAssertEqual(ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: nil), "a")
+    }
+
+    func testListChoiceIsNoOpWhenAnyMatchIsCurrentList() {
+      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "b"))
+      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: "a"))
+    }
+
+    func testListChoiceIsNilWithoutMatches() {
+      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: [], currentID: "a"))
+    }
+
+    // MARK: - After the move
+
+    func testMovedButNotSavedMessageReportsMoveNewIDAndCause() {
+      let message = ReminderListMover.movedButNotSavedMessage(
+        listName: "Work", movedID: "NEW-ID",
+        underlying: EventCLIError.invalidInput("bad rule"))
+
+      XCTAssertEqual(
+        message,
+        "The reminder was moved to 'Work' (ID: NEW-ID), but the other changes were not saved: "
+          + "Invalid input: bad rule. Do not repeat the move; retry the other changes with this ID."
+      )
+    }
+
+    func testPauseCompletesWhenNotCancelled() async {
+      let completed = await ReminderListMover.pause(for: .milliseconds(1))
+
+      XCTAssertTrue(completed)
+    }
+
+    func testPauseReportsCancellationWithoutThrowing() async {
+      let task = Task {
+        await ReminderListMover.pause(for: .seconds(30))
+      }
+      task.cancel()
+      let completed = await task.value
+
+      XCTAssertFalse(completed)
+    }
+
     // MARK: - Process runner (never osascript)
 
     private func runShell(_ script: String, timeout: TimeInterval = 10) throws {

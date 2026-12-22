@@ -481,11 +481,13 @@
       var targetListID: String?
       if let listName {
         let calendars = eventStore.calendars(for: .reminder).filter { $0.title == listName }
-        guard let calendar = calendars.first else {
+        guard !calendars.isEmpty else {
           throw EventCLIError.notFound("List '\(listName)' not found")
         }
-        if calendar.calendarIdentifier != ekReminder.calendar?.calendarIdentifier {
-          targetListID = calendar.calendarIdentifier
+        targetListID = ReminderListMover.listIDToMoveTo(
+          namedIDs: calendars.map(\.calendarIdentifier),
+          currentID: ekReminder.calendar?.calendarIdentifier)
+        if let calendar = calendars.first(where: { $0.calendarIdentifier == targetListID }) {
           ekReminder.calendar = calendar
         }
       }
@@ -499,7 +501,8 @@
         try eventStore.save(ekReminder, commit: true)
         return id
       } catch {
-        guard let targetListID, ReminderListMover.isCrossListRejection(error) else {
+        guard let listName, let targetListID, ReminderListMover.isCrossListRejection(error)
+        else {
           throw error
         }
         // EventKit refused the move: discard the unsaved changes, move with
@@ -508,9 +511,16 @@
         try ReminderListMover.moveWithAppleScript(reminderID: id, listID: targetListID)
         let moved = try await findMovedReminder(
           originalID: id, listID: targetListID, title: originalTitle, creationDate: creationDate)
-        try applyEdits(to: moved)
-        try eventStore.save(moved, commit: true)
-        return moved.calendarItemIdentifier
+        let movedID = moved.calendarItemIdentifier
+        do {
+          try applyEdits(to: moved)
+          try eventStore.save(moved, commit: true)
+        } catch {
+          throw EventCLIError.eventKitError(
+            ReminderListMover.movedButNotSavedMessage(
+              listName: listName, movedID: movedID, underlying: error))
+        }
+        return movedID
       }
     }
 
@@ -532,7 +542,8 @@
         {
           return reminder
         }
-        try await Task.sleep(for: .milliseconds(500))
+        // Cancellation ends in the error below, which says the move happened.
+        guard await ReminderListMover.pause(for: .milliseconds(500)) else { break }
       }
       throw EventCLIError.eventKitError(
         "The reminder was moved to the new list but could not be re-read, so other changes were "

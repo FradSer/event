@@ -123,7 +123,8 @@
       process.waitUntilExit()
       terminator.cancel()
       killer.cancel()
-      let errorData = try Data(contentsOf: errorFile)
+      // Only used for the message: failing to read it must not hide a move that worked.
+      let errorData = (try? Data(contentsOf: errorFile)) ?? Data()
 
       if process.terminationReason == .uncaughtSignal {
         throw EventCLIError.eventKitError(

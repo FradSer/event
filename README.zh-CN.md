@@ -89,6 +89,10 @@ event reminders update --id <REMINDER_ID> --alarm 15
 event reminders update --id <REMINDER_ID> --add-alarm 1440
 event reminders update --id <REMINDER_ID> --clear-alarms
 
+# 移动到另一个列表（仅 macOS）。若 EventKit 拒绝移动，则改用 AppleScript：
+# macOS 会请求控制“提醒事项”的自动化权限，且 ID 可能改变
+event reminders update --id <REMINDER_ID> --list "工作"
+
 # 删除提醒事项
 event reminders delete --id <REMINDER_ID>
 ```

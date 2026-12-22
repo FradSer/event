@@ -499,6 +499,9 @@ struct ReminderCommands: AsyncParsableCommand {
     @Flag(name: .long, help: "Remove all time alerts (location alarms are kept)")
     var clearAlarms = false
 
+    @Option(name: .shortAndLong, help: "Move to this list")
+    var list: String?
+
     @Flag(name: .long, help: "Disable Shortcut integration")
     var noShortcuts = false
 
@@ -561,6 +564,7 @@ struct ReminderCommands: AsyncParsableCommand {
           clearRecurrence: clearRecurrence,
           alarmMinutes: clearAlarms ? [] : (alarm.isEmpty ? nil : alarm),
           addAlarmMinutes: addAlarm.isEmpty ? nil : addAlarm,
+          listName: list,
           useShortcuts: !noShortcuts
         )
       #else
@@ -580,10 +584,10 @@ struct ReminderCommands: AsyncParsableCommand {
         if tags != nil || parentTitle != nil || flagged != nil
           || locationOptions.isPresent || clearLocation || recurrenceOptions.isPresent
           || clearRecurrence || !alarm.isEmpty || !addAlarm.isEmpty || clearAlarms
-          || noShortcuts
+          || list != nil || noShortcuts
         {
           DiagnosticNote.write(
-            "Note: tags, parentTitle, flagged, location triggers, recurrence, alarms, and "
+            "Note: tags, parentTitle, flagged, location triggers, recurrence, alarms, list moves, and "
               + "shortcuts are macOS-only features.\n"
           )
         }

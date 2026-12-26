@@ -7,6 +7,12 @@
 
   /// Service for interacting with the macOS Shortcuts CLI
   actor ShortcutsService {
+    private let executableURL: URL
+
+    init(executableURL: URL = URL(fileURLWithPath: "/usr/bin/shortcuts")) {
+      self.executableURL = executableURL
+    }
+
     /// Checks if a given shortcut is installed
     /// - Parameter name: The name of the shortcut to check
     /// - Returns: True if installed, false otherwise
@@ -17,7 +23,7 @@
       task.standardOutput = pipe
       task.standardError = pipe
       task.arguments = ["list"]
-      task.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+      task.executableURL = executableURL
 
       do {
         try task.run()
@@ -51,7 +57,7 @@
 
       task.standardInput = inputPipe
       task.standardOutput = outputPipe
-      task.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+      task.executableURL = executableURL
       task.arguments = ["run", name]
 
       try task.run()

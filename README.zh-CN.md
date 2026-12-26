@@ -1,4 +1,4 @@
-# event ![Swift](https://img.shields.io/badge/Swift-5.9+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
+# event ![Swift](https://img.shields.io/badge/Swift-6.2+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
 
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Twitter Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://twitter.com/FradSer)
 
@@ -19,7 +19,7 @@
 
 ## 系统要求
 
-- Swift 5.9 或更高版本
+- Swift 6.2 或更高版本
 - **macOS** 14.0 或更高版本 —— 通过 EventKit 直接读写 Apple 提醒事项和日历
 - **Linux** —— 没有 EventKit，因此 `event` 基于位于 `~/.local/share/event-sync/local.db` 的本地 SQLite 数据库工作。先运行 `event sync` 从 Cloudflare D1 填充数据，之后用相同的命令操作这些数据
 
@@ -46,6 +46,19 @@ cd event
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
+
+### macOS 独立签名构建
+
+在仓库根目录运行 `scripts/build-and-sign.sh`，即可构建并验证
+`.build/standalone/event`。安装时使用此文件。脚本嵌入 EventKit 用途说明，
+启用强化运行时，并使用 `me.frad.event` 作为签名标识符。默认使用本地测试用的
+临时签名。可通过 `APPLE_SIGNING_IDENTITY` 指定钥匙串中的签名身份。
+运行 `scripts/verify-signature.sh .build/standalone/event` 可检查签名和元数据，
+无需访问个人数据。
+
+macOS 仍会判断哪个宿主进程负责请求权限。桌面启动器也需要相应的用途说明和授权项，
+子进程的签名无法替宿主获得授权。请从实际使用的宿主验证访问权限。
+加密同步需要在各设备配置相同的 `EVENT_ENCRYPTION_KEY`。
 
 ### 首次运行 - 授予权限（macOS）
 

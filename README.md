@@ -1,4 +1,4 @@
-# event ![Swift](https://img.shields.io/badge/Swift-5.9+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
+# event ![Swift](https://img.shields.io/badge/Swift-6.2+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
 
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Twitter Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://twitter.com/FradSer)
 
@@ -19,7 +19,7 @@ A pure Swift CLI tool for managing Apple Reminders and Calendar. On macOS it rea
 
 ## Requirements
 
-- Swift 5.9 or later
+- Swift 6.2 or later
 - **macOS** 14.0 or later — reads and writes Apple Reminders and Calendar directly via EventKit
 - **Linux** — no EventKit, so `event` works against a local SQLite database at `~/.local/share/event-sync/local.db`. Run `event sync` to populate it from Cloudflare D1, then use the same commands on that data
 
@@ -46,6 +46,21 @@ cd event
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
+
+### Standalone macOS build
+
+Run `scripts/build-and-sign.sh` from the repository root to build and verify
+`.build/standalone/event`. Use this file for local installation. The script
+embeds EventKit usage descriptions and signs the executable with the hardened
+runtime and identifier `me.frad.event`. The default ad hoc identity is for local
+testing. Set `APPLE_SIGNING_IDENTITY` to select a signing identity from Keychain.
+Run `scripts/verify-signature.sh .build/standalone/event` to check the installed
+metadata without accessing personal data.
+
+macOS still decides which host is responsible for requesting access. A desktop
+launcher needs its own usage descriptions and applicable entitlements. Test
+access from the intended host. Signing the child cannot grant the host access.
+For encrypted sync, configure the same `EVENT_ENCRYPTION_KEY` on each device.
 
 ### First Run - Grant Permissions (macOS)
 

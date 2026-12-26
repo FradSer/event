@@ -16,6 +16,8 @@
 	<string>The event CLI reads and updates your reminders at your request.</string>
 	<key>NSRemindersWriteOnlyAccessUsageDescription</key>
 	<string>The event CLI creates reminders at your request.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>The event CLI asks Reminders to move a reminder between lists when EventKit cannot complete your requested move.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>The event CLI reads and updates your calendar events at your request.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

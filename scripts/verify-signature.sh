@@ -29,9 +29,14 @@ for domain in Calendars Reminders; do
     [[ -n "$value" ]]
   done
 done
+# The cross-list fallback sends an Apple event to Reminders. Its Automation
+# permission is separate from the EventKit usage descriptions above.
+usage=$(plutil -extract NSAppleEventsUsageDescription raw -o - "$scratch/info.plist")
+[[ "$usage" =~ [^[:space:]] ]]
 codesign -d --entitlements - "$binary" > "$scratch/entitlements.plist"
-for domain in calendars reminders; do
-  key="com.apple.security.personal-information.$domain"
+for key in com.apple.security.personal-information.calendars \
+           com.apple.security.personal-information.reminders \
+           com.apple.security.automation.apple-events; do
   [[ $(/usr/libexec/PlistBuddy -c "Print :$key" "$scratch/entitlements.plist") == true ]]
 done
-printf 'Verified EventKit usage descriptions, identifier, hardened runtime and entitlements.\n'
+printf 'Verified identifier, hardened runtime, EventKit and Automation usage descriptions and entitlements.\n'

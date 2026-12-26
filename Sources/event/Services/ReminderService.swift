@@ -502,7 +502,7 @@
         guard !calendars.isEmpty else {
           throw EventCLIError.notFound("List '\(listName)' not found")
         }
-        targetListID = ReminderListMover.listIDToMoveTo(
+        targetListID = try ReminderListMover.listIDToMoveTo(
           namedIDs: calendars.map(\.calendarIdentifier),
           currentID: ekReminder.calendar?.calendarIdentifier)
         if let calendar = calendars.first(where: { $0.calendarIdentifier == targetListID }) {
@@ -517,7 +517,7 @@
 
       do {
         try eventStore.save(ekReminder, commit: true)
-        return (id, targetListID == nil ? nil : listName)
+        return (ekReminder.calendarItemIdentifier, targetListID == nil ? nil : listName)
       } catch {
         guard let listName, let targetListID, ReminderListMover.isCrossListRejection(error)
         else {

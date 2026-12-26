@@ -191,19 +191,19 @@
 
     // MARK: - listIDToMoveTo
 
-    func testListChoiceUsesFirstMatch() {
-      XCTAssertEqual(
-        ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "c"), "a")
-      XCTAssertEqual(ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: nil), "a")
+    func testAmbiguousDestinationDoesNotMoveToAnArbitraryAccount() throws {
+      XCTAssertThrowsError(
+        try ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "c"))
+      XCTAssertEqual(try ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: nil), "a")
     }
 
-    func testListChoiceIsNoOpWhenAnyMatchIsCurrentList() {
-      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "b"))
-      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: "a"))
+    func testListChoiceIsNoOpWhenAnyMatchIsCurrentList() throws {
+      XCTAssertNil(try ReminderListMover.listIDToMoveTo(namedIDs: ["a", "b"], currentID: "b"))
+      XCTAssertNil(try ReminderListMover.listIDToMoveTo(namedIDs: ["a"], currentID: "a"))
     }
 
-    func testListChoiceIsNilWithoutMatches() {
-      XCTAssertNil(ReminderListMover.listIDToMoveTo(namedIDs: [], currentID: "a"))
+    func testListChoiceIsNilWithoutMatches() throws {
+      XCTAssertNil(try ReminderListMover.listIDToMoveTo(namedIDs: [], currentID: "a"))
     }
 
     // MARK: - After the move

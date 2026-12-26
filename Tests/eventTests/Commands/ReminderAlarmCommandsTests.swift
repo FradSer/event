@@ -50,6 +50,14 @@ final class ReminderAlarmCommandsTests: XCTestCase {
 
   // MARK: - update flag parsing
 
+  func testUpdateMovesAndAddsAnEarlyAlarmInOneCommand() throws {
+    let cmd = try ReminderCommands.Update.parse([
+      "--id=R1", "--list=Work", "--alarm=0", "--alarm=10080", "--no-shortcuts", "--json",
+    ])
+    XCTAssertEqual(cmd.list, "Work")
+    XCTAssertEqual(cmd.alarm, [0, 10080])
+  }
+
   func testUpdateParsesReplaceAlarms() throws {
     let cmd = try ReminderCommands.Update.parse(["--id", "R1", "--alarm", "5", "--alarm", "30"])
     XCTAssertEqual(cmd.alarm, [5, 30])

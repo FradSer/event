@@ -52,11 +52,15 @@
       return matches.count == 1 ? matches[0].id : nil
     }
 
-    /// The list to move to among those sharing the requested name: `nil` (no move) if
-    /// the reminder is already in one of them, else the first.
-    static func listIDToMoveTo(namedIDs: [String], currentID: String?) -> String? {
+    /// A title may resolve to a personal list and a shared list. Never guess the
+    /// destination. An edit naming the current list needs no move.
+    static func listIDToMoveTo(namedIDs: [String], currentID: String?) throws -> String? {
       if let currentID, namedIDs.contains(currentID) {
         return nil
+      }
+      guard namedIDs.count <= 1 else {
+        throw EventCLIError.invalidInput(
+          "Multiple lists have this name. Give the destination a unique name before moving.")
       }
       return namedIDs.first
     }

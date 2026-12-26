@@ -184,6 +184,12 @@ event reminders lists create --name "Work"
 `event sync` keeps reminders, calendar events, and lists in sync across devices
 through a Cloudflare Worker backed by D1.
 
+**Location privacy.** Upgrade every syncing client. Updated clients encrypt
+the reminder’s location trigger, including its coordinates, on the next write
+of that record. Existing remote rows and backups are unchanged by installation.
+Older clients may still upload a plaintext copy of the trigger. Titles, list
+names and dates remain visible to the server.
+
 #### 1. Deploy the Worker (one-time)
 
 The Worker source is a snapshot of the canonical

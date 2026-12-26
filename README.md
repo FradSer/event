@@ -42,7 +42,7 @@ brew install event
 git clone https://github.com/FradSer/event.git
 cd event
 
-# Build and install
+# Linux (for macOS use the signed build below)
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
@@ -52,8 +52,10 @@ cp .build/release/event /usr/local/bin/
 Run `scripts/build-and-sign.sh` from the repository root to build and verify
 `.build/standalone/event`. Use this file for local installation. The script
 embeds EventKit usage descriptions and signs the executable with the hardened
-runtime and identifier `me.frad.event`. The default ad hoc identity is for local
-testing. Set `APPLE_SIGNING_IDENTITY` to select a signing identity from Keychain.
+runtime and identifier `me.frad.event`. It defaults to the host architecture.
+Pass `arm64` or `x86_64` to target a specific Mac. Release archives use this
+same ad hoc signature, which provides no Developer ID or notarization.
+Set `APPLE_SIGNING_IDENTITY` to select a signing identity from Keychain.
 Run `scripts/verify-signature.sh .build/standalone/event` to check the installed
 metadata without accessing personal data.
 

@@ -1,0 +1,60 @@
+name: macOS checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verify event (${{ matrix.arch }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check Xcode and Swift
+        run: |
+          xcodebuild -version
+          xcrun swift --version
+
+      # Run the suite once on the native host. The tests use unsaved EventKit
+      # objects, temporary stores and a local Shortcuts fixture.
+      - name: Run Swift unit tests
+        if: matrix.arch == 'arm64'
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
+        run: swift test --disable-automatic-resolution
+
+      - name: Build and verify the ad-hoc signed release binary
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          GIT_TERMINAL_PROMPT: '0'
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          scripts/build-and-sign.sh "$TARGET_ARCH"
+          binary=.build/standalone/event
+          signature=$(codesign -dv --verbose=4 "$binary" 2>&1)
+          grep -Fxq 'Signature=adhoc' <<< "$signature"
+          if [[ "$TARGET_ARCH" == "$(uname -m)" ]]; then
+            "$binary" reminders create --help > "$RUNNER_TEMP/create-help"
+            "$binary" reminders update --help > "$RUNNER_TEMP/update-help"
+            grep -Eq -- '(^|[[:space:]])--alarm([[:space:]]|$)' "$RUNNER_TEMP/create-help"
+            for option in --alarm --add-alarm --clear-alarms --list; do
+              grep -Eq -- "(^|[[:space:]])${option}([[:space:]]|$)" "$RUNNER_TEMP/update-help"
+            done
+          fi

@@ -348,24 +348,36 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "URL")
     var url: String?
 
-    @Option(help: "Comma-separated tags")
+    @Option(help: "Comma-separated tags (verify in Reminders after the Shortcut runs)")
     var tags: String?
 
     @Option(help: "Parent reminder title (for creating subtasks via Shortcut)")
     var parentTitle: String?
 
-    @Option(help: "Mark as flagged (true/false)")
+    @Option(help: "Flag (true/false), requires a Shortcut that handles isFlagged")
     var flagged: Bool?
 
     @OptionGroup var locationOptions: LocationOptions
 
     @OptionGroup var recurrenceOptions: RecurrenceOptions
 
+    @Option(
+      name: .long,
+      help: "Alert minutes before due, 0 = at due time (repeatable, e.g. --alarm 0 --alarm 60)"
+    )
+    var alarm: [Int] = []
+
     @Flag(name: .long, help: "Disable Shortcut integration")
     var noShortcuts = false
 
     @Flag(help: "Output in JSON format")
     var json = false
+
+    func validate() throws {
+      if alarm.contains(where: { $0 < 0 }) {
+        throw ValidationError("Alarm minutes must be zero or greater.")
+      }
+    }
 
     func run() async throws {
       #if canImport(EventKit)
@@ -384,6 +396,7 @@ struct ReminderCommands: AsyncParsableCommand {
           flagged: flagged,
           locationTrigger: locationTrigger,
           recurrenceRule: recurrenceRule,
+          alarmMinutes: alarm.isEmpty ? nil : alarm,
           useShortcuts: !noShortcuts
         )
       #else
@@ -398,11 +411,12 @@ struct ReminderCommands: AsyncParsableCommand {
         )
         let reminder = try await backend.createReminder(params)
         if tags != nil || parentTitle != nil || flagged != nil
-          || locationOptions.isPresent || recurrenceOptions.isPresent || noShortcuts
+          || locationOptions.isPresent || recurrenceOptions.isPresent || !alarm.isEmpty
+          || noShortcuts
         {
           DiagnosticNote.write(
-            "Note: tags, parentTitle, flagged, location triggers, recurrence, and shortcuts are "
-              + "macOS-only features.\n"
+            "Note: tags, parentTitle, flagged, location triggers, recurrence, alarms, and "
+              + "shortcuts are macOS-only features.\n"
           )
         }
       #endif
@@ -448,7 +462,7 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "New notes")
     var notes: String?
 
-    @Option(help: "Comma-separated tags")
+    @Option(help: "Comma-separated tags (verify in Reminders after the Shortcut runs)")
     var tags: String?
 
     @Option(name: .shortAndLong, help: "New URL")
@@ -457,7 +471,7 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(help: "Parent reminder title (for converting to subtask)")
     var parentTitle: String?
 
-    @Option(help: "Mark as flagged (true/false)")
+    @Option(help: "Flag (true/false), requires a Shortcut that handles isFlagged")
     var flagged: Bool?
 
     @OptionGroup var locationOptions: LocationOptions
@@ -470,11 +484,40 @@ struct ReminderCommands: AsyncParsableCommand {
     @Flag(name: .long, help: "Remove the repeat rule")
     var clearRecurrence = false
 
+    @Option(
+      name: .long,
+      help: "Replace all time alerts with these minutes-before-due (repeatable)"
+    )
+    var alarm: [Int] = []
+
+    @Option(
+      name: .long,
+      help: "Add alerts (minutes before due) to the existing ones (repeatable)"
+    )
+    var addAlarm: [Int] = []
+
+    @Flag(name: .long, help: "Remove all time alerts (location alarms are kept)")
+    var clearAlarms = false
+
+    @Option(name: .shortAndLong, help: "Move to this list")
+    var list: String?
+
     @Flag(name: .long, help: "Disable Shortcut integration")
     var noShortcuts = false
 
     @Flag(help: "Output in JSON format")
     var json = false
+
+    func validate() throws {
+      let modes = [!alarm.isEmpty, !addAlarm.isEmpty, clearAlarms].filter { $0 }.count
+      if modes > 1 {
+        throw ValidationError(
+          "Use only one of --alarm, --add-alarm, or --clear-alarms.")
+      }
+      if alarm.contains(where: { $0 < 0 }) || addAlarm.contains(where: { $0 < 0 }) {
+        throw ValidationError("Alarm minutes must be zero or greater.")
+      }
+    }
 
     func run() async throws {
       if clearDue, due != nil {
@@ -519,6 +562,9 @@ struct ReminderCommands: AsyncParsableCommand {
           clearLocation: clearLocation,
           recurrenceRule: recurrenceRule,
           clearRecurrence: clearRecurrence,
+          alarmMinutes: clearAlarms ? [] : (alarm.isEmpty ? nil : alarm),
+          addAlarmMinutes: addAlarm.isEmpty ? nil : addAlarm,
+          listName: list,
           useShortcuts: !noShortcuts
         )
       #else
@@ -537,11 +583,12 @@ struct ReminderCommands: AsyncParsableCommand {
         let reminder = try await backend.updateReminder(id: id, params: params)
         if tags != nil || parentTitle != nil || flagged != nil
           || locationOptions.isPresent || clearLocation || recurrenceOptions.isPresent
-          || clearRecurrence || noShortcuts
+          || clearRecurrence || !alarm.isEmpty || !addAlarm.isEmpty || clearAlarms
+          || list != nil || noShortcuts
         {
           DiagnosticNote.write(
-            "Note: tags, parentTitle, flagged, location triggers, recurrence, and shortcuts are "
-              + "macOS-only features.\n"
+            "Note: tags, parentTitle, flagged, location triggers, recurrence, alarms, list moves, and "
+              + "shortcuts are macOS-only features.\n"
           )
         }
       #endif

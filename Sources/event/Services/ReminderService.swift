@@ -80,6 +80,7 @@
       flagged: Bool? = nil,
       locationTrigger: LocationTrigger? = nil,
       recurrenceRule: RecurrenceRule? = nil,
+      alarmMinutes: [Int]? = nil,
       useShortcuts: Bool = true
     ) async throws -> Reminder {
       try await permissionService.ensureRemindersAccess()
@@ -93,7 +94,8 @@
         dueDate: dueDate,
         priority: priority,
         locationTrigger: locationTrigger,
-        recurrenceRule: recurrenceRule
+        recurrenceRule: recurrenceRule,
+        alarmMinutes: alarmMinutes
       )
 
       // Step 2: Post-process with advanced features if needed (tags, flagged, parentTitle, url)
@@ -131,12 +133,15 @@
       clearLocation: Bool = false,
       recurrenceRule: RecurrenceRule? = nil,
       clearRecurrence: Bool = false,
+      alarmMinutes: [Int]? = nil,
+      addAlarmMinutes: [Int]? = nil,
+      listName: String? = nil,
       useShortcuts: Bool = true
     ) async throws -> Reminder {
       try await permissionService.ensureRemindersAccess()
 
-      // Step 1: Update basic properties via EventKit
-      try updateViaEventKit(
+      // Step 1: Update basic properties via EventKit. A list move can change the ID.
+      let (finalID, movedTo) = try await updateViaEventKit(
         id: id,
         title: title,
         completed: completed,
@@ -150,23 +155,33 @@
         locationTrigger: locationTrigger,
         clearLocation: clearLocation,
         recurrenceRule: recurrenceRule,
-        clearRecurrence: clearRecurrence
+        clearRecurrence: clearRecurrence,
+        alarmMinutes: alarmMinutes,
+        addAlarmMinutes: addAlarmMinutes,
+        listName: listName,
+        useShortcuts: useShortcuts
       )
 
-      // Step 2: Post-process with advanced features if needed
-      if needsAdvancedProcessing(tags: tags, parentTitle: parentTitle, flagged: flagged, url: url) {
-        try await postProcessReminder(
-          id: id,
-          tags: tags,
-          parentTitle: parentTitle,
-          flagged: flagged,
-          url: url,
-          useShortcuts: useShortcuts
-        )
-      }
+      do {
+        // Step 2: Post-process with advanced features if needed
+        if needsAdvancedProcessing(tags: tags, parentTitle: parentTitle, flagged: flagged, url: url)
+        {
+          try await postProcessReminder(
+            id: finalID,
+            tags: tags,
+            parentTitle: parentTitle,
+            flagged: flagged,
+            url: url,
+            useShortcuts: useShortcuts,
+            urlAlreadySaved: Self.directURL(url, useShortcuts: useShortcuts) != nil
+          )
+        }
 
-      // Step 3: Fetch and return final state
-      return try fetchReminder(id: id)
+        // Step 3: Fetch and return final state
+        return try fetchReminder(id: finalID)
+      } catch {
+        throw ReminderListMover.errorAfterMove(error, movedTo: movedTo, id: finalID)
+      }
     }
 
     /// Search reminders by keyword in title and notes
@@ -211,6 +226,18 @@
       return Reminder(from: ekReminder)
     }
 
+    // The published Shortcut can finish successfully without applying these
+    // fields. EventKit cannot read them back. Keep the warning outside stdout.
+    static func shortcutNote(tags: String?, flagged: Bool?) -> String? {
+      var fields: [String] = []
+      if tags != nil { fields.append("tags") }
+      if flagged != nil { fields.append("flagged") }
+      guard !fields.isEmpty else { return nil }
+      return "Note: AdvancedReminderEdit ran. Verify \(fields.joined(separator: " and ")) "
+        + "in Reminders because the installed Shortcut may skip these fields. "
+        + "The reminder was already saved.\n"
+    }
+
     /// Post-process reminder with advanced features via Shortcut
     private func postProcessReminder(
       id: String,
@@ -218,7 +245,8 @@
       parentTitle: String?,
       flagged: Bool?,
       url: String?,
-      useShortcuts: Bool
+      useShortcuts: Bool,
+      urlAlreadySaved: Bool = false
     ) async throws {
       // Get reminder details for shortcut
       guard let ekReminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
@@ -240,7 +268,7 @@
           )
         }
         // Fallback for URL if shortcuts are disabled
-        if let url = url, let validURL = URL(string: url) {
+        if !urlAlreadySaved, let url = url, let validURL = URL(string: url) {
           ekReminder.url = validURL
           try eventStore.save(ekReminder, commit: true)
         }
@@ -279,6 +307,9 @@
 
         do {
           _ = try await shortcutsService.runShortcut(name: shortcutName, input: payload)
+          if let note = Self.shortcutNote(tags: tags, flagged: flagged) {
+            DiagnosticNote.write(note)
+          }
           return
         } catch {
           DiagnosticNote.write("Note: Shortcut execution failed. Advanced features not set.\n")
@@ -304,6 +335,13 @@
       }
     }
 
+    /// The URL an update writes itself, in the same save as its other edits: only when
+    /// the Shortcut, which otherwise sets it, is disabled. An invalid URL is ignored.
+    static func directURL(_ url: String?, useShortcuts: Bool) -> URL? {
+      guard !useShortcuts, let url else { return nil }
+      return URL(string: url)
+    }
+
     /// Build the DateComponents for a reminder due/start date.
     ///
     /// A date-only string ("yyyy-MM-dd") produces components without hour and minute,
@@ -319,6 +357,14 @@
       return DateComponentsBuilder.build(from: date, timeZone: .current)
     }
 
+    /// True when the start date sits on the due date's day, as EventKit sets it on creation.
+    static func startFollowsDue(start: DateComponents?, due: DateComponents?) -> Bool {
+      guard let start, let due,
+        start.year != nil, start.month != nil, start.day != nil
+      else { return false }
+      return start.year == due.year && start.month == due.month && start.day == due.day
+    }
+
     /// Create reminder via EventKit (basic properties only)
     private func createViaEventKit(
       title: String,
@@ -328,7 +374,8 @@
       dueDate: String?,
       priority: Int?,
       locationTrigger: LocationTrigger?,
-      recurrenceRule: RecurrenceRule?
+      recurrenceRule: RecurrenceRule?,
+      alarmMinutes: [Int]?
     ) throws -> String {
       let ekReminder = EKReminder(eventStore: eventStore)
       ekReminder.title = title
@@ -373,11 +420,18 @@
         try ekReminder.setRecurrenceRule(rule)
       }
 
+      // Time-based alarms (need the due date set above)
+      if let alarmMinutes {
+        try ekReminder.setTimeAlarms(minutesBeforeDue: alarmMinutes)
+      }
+
       try eventStore.save(ekReminder, commit: true)
       return ekReminder.calendarItemIdentifier
     }
 
-    /// Update reminder via EventKit (basic properties only)
+    /// Update reminder via EventKit (basic properties only). Returns its ID, which
+    /// differs from `id` only if a list move had to go through AppleScript, and the
+    /// name of the list it moved to, or `nil` if it did not move.
     private func updateViaEventKit(
       id: String,
       title: String?,
@@ -392,62 +446,177 @@
       locationTrigger: LocationTrigger?,
       clearLocation: Bool,
       recurrenceRule: RecurrenceRule?,
-      clearRecurrence: Bool
-    ) throws {
+      clearRecurrence: Bool,
+      alarmMinutes: [Int]?,
+      addAlarmMinutes: [Int]?,
+      listName: String?,
+      useShortcuts: Bool
+    ) async throws -> (id: String, movedTo: String?) {
       guard let ekReminder = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
         throw EventCLIError.notFound("Reminder with ID '\(id)' not found")
       }
 
-      if let title = title {
-        ekReminder.title = title
+      // Every field edit except the list move, so the AppleScript fallback can
+      // apply the same edits again.
+      func applyEdits(to ekReminder: EKReminder) throws {
+        if let title = title {
+          ekReminder.title = title
+        }
+
+        if let completed = completed {
+          ekReminder.isCompleted = completed
+        }
+
+        if let notes = notes {
+          ekReminder.notes = notes
+        }
+
+        // Shortcuts, when enabled, set the URL in postProcessReminder.
+        if let directURL = Self.directURL(url, useShortcuts: useShortcuts) {
+          ekReminder.url = directURL
+        }
+
+        // Check the original dates before EventKit observes the due-date edit.
+        let startFollowsDue = Self.startFollowsDue(
+          start: ekReminder.startDateComponents, due: ekReminder.dueDateComponents)
+
+        if clearDue {
+          ekReminder.dueDateComponents = nil
+        } else if let dueDateString = dueDate {
+          ekReminder.dueDateComponents = try Self.reminderDateComponents(from: dueDateString)
+        }
+
+        if clearStart {
+          ekReminder.startDateComponents = nil
+        } else if let startDateString = startDate {
+          ekReminder.startDateComponents = try Self.reminderDateComponents(from: startDateString)
+        } else if dueDate != nil, !clearDue, startFollowsDue {
+          ekReminder.startDateComponents = ekReminder.dueDateComponents
+        }
+
+        if let priority = priority {
+          ekReminder.priority = priority
+        }
+
+        // Location-based alarms: clear or replace. Either operation only touches the
+        // location-based alarms; existing time-based alarms are preserved.
+        if clearLocation || locationTrigger != nil {
+          ekReminder.removeLocationAlarms()
+        }
+        if let trigger = locationTrigger {
+          ekReminder.addAlarm(trigger.toEKAlarm())
+        }
+
+        // Repeat rule: clear or replace. After the due-date change, so --due and --recurrence
+        // can be given together.
+        if clearRecurrence {
+          ekReminder.recurrenceRules = nil
+        } else if let rule = recurrenceRule {
+          try ekReminder.setRecurrenceRule(rule)
+        }
+
+        // Apply time alarms after the due-date change on both save paths.
+        if let alarmMinutes {
+          try ekReminder.setTimeAlarms(minutesBeforeDue: alarmMinutes)
+        }
+        if let addAlarmMinutes {
+          try ekReminder.addTimeAlarms(minutesBeforeDue: addAlarmMinutes)
+        }
       }
 
-      if let completed = completed {
-        ekReminder.isCompleted = completed
+      // Resolve the target list before changing anything.
+      var targetListID: String?
+      if let listName {
+        let calendars = eventStore.calendars(for: .reminder).filter { $0.title == listName }
+        guard !calendars.isEmpty else {
+          throw EventCLIError.notFound("List '\(listName)' not found")
+        }
+        targetListID = try ReminderListMover.listIDToMoveTo(
+          namedIDs: calendars.map(\.calendarIdentifier),
+          currentID: ekReminder.calendar?.calendarIdentifier)
+        if let calendar = calendars.first(where: { $0.calendarIdentifier == targetListID }) {
+          ekReminder.calendar = calendar
+        }
       }
+      // Captured before the edits: they identify the reminder if its ID changes.
+      let originalTitle = ekReminder.title
+      let creationDate = ekReminder.creationDate
 
-      if let notes = notes {
-        ekReminder.notes = notes
+      try applyEdits(to: ekReminder)
+
+      do {
+        try eventStore.save(ekReminder, commit: true)
+        return (ekReminder.calendarItemIdentifier, targetListID == nil ? nil : listName)
+      } catch {
+        guard let listName, let targetListID, ReminderListMover.isCrossListRejection(error)
+        else {
+          throw error
+        }
+        // EventKit refused the move: discard the unsaved changes, move with
+        // AppleScript, then save the other edits on the moved reminder.
+        eventStore.reset()
+        // Without these, the re-read could mistake a reminder already there for this one.
+        guard let existing = await reminderCandidates(listID: targetListID) else {
+          throw EventCLIError.eventKitError(
+            "Could not read list '\(listName)', so the reminder was not moved.")
+        }
+        try ReminderListMover.moveWithAppleScript(reminderID: id, listID: targetListID)
+        let moved = try await findMovedReminder(
+          originalID: id, listID: targetListID, title: originalTitle, creationDate: creationDate,
+          excluding: Set(existing.map(\.id)))
+        let movedID = moved.calendarItemIdentifier
+        do {
+          try applyEdits(to: moved)
+          try eventStore.save(moved, commit: true)
+        } catch {
+          throw ReminderListMover.errorAfterMove(error, movedTo: listName, id: movedID)
+        }
+        return (movedID, listName)
       }
+    }
 
-      // We no longer set URL here since it's handled by Shortcuts for better compatibility
-      // The fallback is handled in postProcessReminder if shortcuts are disabled
-      // Let EventKit create the item first, URL will be added later
-
-      if clearDue {
-        ekReminder.dueDateComponents = nil
-      } else if let dueDateString = dueDate {
-        ekReminder.dueDateComponents = try Self.reminderDateComponents(from: dueDateString)
+    /// Re-read a reminder after an AppleScript move, retrying while the store
+    /// catches up.
+    private func findMovedReminder(
+      originalID: String, listID: String, title: String?, creationDate: Date?,
+      excluding: Set<String>
+    ) async throws -> EKReminder {
+      for _ in 0..<10 {
+        eventStore.reset()
+        if let reminder = eventStore.calendarItem(withIdentifier: originalID) as? EKReminder,
+          reminder.calendar?.calendarIdentifier == listID
+        {
+          return reminder
+        }
+        if let movedID = ReminderListMover.movedReminderID(
+          in: await reminderCandidates(listID: listID) ?? [], title: title,
+          creationDate: creationDate, excluding: excluding),
+          let reminder = eventStore.calendarItem(withIdentifier: movedID) as? EKReminder
+        {
+          return reminder
+        }
+        // Cancellation ends in the error below, which says the move happened.
+        guard await ReminderListMover.pause(for: .milliseconds(500)) else { break }
       }
+      throw EventCLIError.eventKitError(
+        "The reminder was moved to the new list but could not be re-read, so other changes were "
+          + "not applied. Do not repeat the move; look the reminder up in the target list."
+      )
+    }
 
-      if clearStart {
-        ekReminder.startDateComponents = nil
-      } else if let startDateString = startDate {
-        ekReminder.startDateComponents = try Self.reminderDateComponents(from: startDateString)
+    /// What identifies each reminder in a list, or `nil` if the list cannot be read.
+    private func reminderCandidates(listID: String) async -> [ReminderListMover.Candidate]? {
+      guard let calendar = eventStore.calendar(withIdentifier: listID) else { return nil }
+      let predicate = eventStore.predicateForReminders(in: [calendar])
+      return await withCheckedContinuation { continuation in
+        eventStore.fetchReminders(matching: predicate) { ekReminders in
+          continuation.resume(
+            returning: ekReminders?.map {
+              ReminderListMover.Candidate(
+                id: $0.calendarItemIdentifier, title: $0.title, creationDate: $0.creationDate)
+            })
+        }
       }
-
-      if let priority = priority {
-        ekReminder.priority = priority
-      }
-
-      // Location-based alarms: clear or replace. Either operation only touches the
-      // location-based alarms; existing time-based alarms are preserved.
-      if clearLocation || locationTrigger != nil {
-        ekReminder.removeLocationAlarms()
-      }
-      if let trigger = locationTrigger {
-        ekReminder.addAlarm(trigger.toEKAlarm())
-      }
-
-      // Repeat rule: clear or replace. After the due-date change, so --due and --recurrence
-      // can be given together.
-      if clearRecurrence {
-        ekReminder.recurrenceRules = nil
-      } else if let rule = recurrenceRule {
-        try ekReminder.setRecurrenceRule(rule)
-      }
-
-      try eventStore.save(ekReminder, commit: true)
     }
   }
 

@@ -79,7 +79,8 @@ public actor EventEncryptor {
       url: reminder.url,
       location: reminder.location,
       alarms: reminder.alarms,
-      recurrenceRules: reminder.recurrenceRules
+      recurrenceRules: reminder.recurrenceRules,
+      locationTrigger: reminder.locationTrigger
     )
     guard !payload.isEmpty else { return reminder }
 
@@ -109,7 +110,7 @@ public actor EventEncryptor {
       priority: reminder.priority,
       alarms: nil,
       recurrenceRules: nil,
-      locationTrigger: reminder.locationTrigger
+      locationTrigger: nil
     )
   }
 
@@ -141,7 +142,11 @@ public actor EventEncryptor {
       priority: reminder.priority,
       alarms: payload.alarms ?? reminder.alarms,
       recurrenceRules: payload.recurrenceRules ?? reminder.recurrenceRules,
-      locationTrigger: reminder.locationTrigger
+      // Older clients sent the summary in plaintext. Prefer authenticated
+      // data, including an older carrier's first location alarm, when present.
+      locationTrigger: payload.locationTrigger
+        ?? payload.alarms?.first(where: { $0.locationTrigger != nil })?.locationTrigger
+        ?? reminder.locationTrigger
     )
   }
 

@@ -1,4 +1,4 @@
-# event ![Swift](https://img.shields.io/badge/Swift-5.9+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
+# event ![Swift](https://img.shields.io/badge/Swift-6.2+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
 
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Twitter Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://twitter.com/FradSer)
 
@@ -19,7 +19,7 @@
 
 ## 系统要求
 
-- Swift 5.9 或更高版本
+- Swift 6.2 或更高版本
 - **macOS** 14.0 或更高版本 —— 通过 EventKit 直接读写 Apple 提醒事项和日历
 - **Linux** —— 没有 EventKit，因此 `event` 基于位于 `~/.local/share/event-sync/local.db` 的本地 SQLite 数据库工作。先运行 `event sync` 从 Cloudflare D1 填充数据，之后用相同的命令操作这些数据
 
@@ -42,10 +42,24 @@ brew install event
 git clone https://github.com/FradSer/event.git
 cd event
 
-# 编译并安装
+# Linux 编译安装（macOS 请使用下方的签名构建）
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
+
+### macOS 独立签名构建
+
+在仓库根目录运行 `scripts/build-and-sign.sh`，即可构建并验证
+`.build/standalone/event`。安装时使用此文件。脚本嵌入 EventKit 用途说明，
+启用强化运行时，并使用 `me.frad.event` 作为签名标识符。默认构建当前机器的架构，
+也可传入 `arm64` 或 `x86_64` 指定目标架构。发布包使用相同的临时签名，
+不含 Developer ID 或公证。可通过 `APPLE_SIGNING_IDENTITY` 指定钥匙串中的签名身份。
+运行 `scripts/verify-signature.sh .build/standalone/event` 可检查签名和元数据，
+无需访问个人数据。
+
+macOS 仍会判断哪个宿主进程负责请求权限。桌面启动器也需要相应的用途说明和授权项，
+子进程的签名无法替宿主获得授权。请从实际使用的宿主验证访问权限。
+加密同步需要在各设备配置相同的 `EVENT_ENCRYPTION_KEY`。
 
 ### 首次运行 - 授予权限（macOS）
 
@@ -54,8 +68,14 @@ cp .build/release/event /usr/local/bin/
 **推荐：使用 AdvancedReminderEdit 快捷指令**
 - 下载 [AdvancedReminderEdit](https://www.icloud.com/shortcuts/b578334075754da9ba6e50b501515808)
 - 打开「快捷指令」应用并运行一次该快捷指令
-- 这将启用高级提醒功能：原生支持 tags、URL 和父提醒事项
-- 同时也会触发提醒事项和日历的系统权限对话框
+- 链接中的快捷指令可处理 URL 和父提醒事项，但可能忽略旗标或标签。即使快捷指令执行成功，CLI 也会在标准错误流提示你到「提醒事项」核实这些字段。
+
+如需修复本地的 **AdvancedReminderEdit**，请用输入中的 `title` 和 `list`
+查找提醒事项。只在匹配到唯一结果时继续，将该结果保存在变量中。
+如果输入中有 `isFlagged`，用「编辑提醒事项」对该变量设置旗标，`Yes` 表示添加，
+`No` 表示取消。如果输入中有 `tags`，按逗号拆分，并将标签设置到同一个变量上。
+保留未传入的字段。EventKit 无法核实这些字段，请在「提醒事项」中确认。
+CLI 不会替换已安装的快捷指令。
 
 或者，你也可以在系统设置中手动开启权限：
 - 系统设置 > 隐私与安全性 > 提醒事项 > 启用「终端」
@@ -80,6 +100,18 @@ event reminders create --title "购买日用品" --tags "购物,紧急"
 
 # 标记提醒事项为已完成
 event reminders update --id <REMINDER_ID> --completed
+
+# 在到期时及提前一小时提醒(需要带时间的截止日期;默认不添加提醒)
+event reminders create --title "给银行打电话" --due "2026-10-01 09:00:00" --alarm 0 --alarm 60
+
+# 替换、追加或清除定时提醒(保留位置提醒)
+event reminders update --id <REMINDER_ID> --alarm 15
+event reminders update --id <REMINDER_ID> --add-alarm 1440
+event reminders update --id <REMINDER_ID> --clear-alarms
+
+# 移动到另一个列表（仅 macOS）。若 EventKit 拒绝移动，则改用 AppleScript：
+# macOS 会请求控制“提醒事项”的自动化权限，且 ID 可能改变
+event reminders update --id <REMINDER_ID> --list "工作"
 
 # 删除提醒事项
 event reminders delete --id <REMINDER_ID>
@@ -121,6 +153,10 @@ event reminders lists create --name "工作"
 ### 同步（Cloudflare D1）
 
 `event sync` 通过 Cloudflare Worker（后端为 D1）在多台设备之间同步提醒事项、日历事件和列表。
+
+**位置隐私**　请升级每台参与同步的设备。新版会在下次写入该条提醒时加密位置触发器，
+包括地点名称和经纬度。安装更新不会重写远端已有记录或备份。旧版客户端仍可能上传
+位置触发器的明文副本。服务器仍可看到提醒事项标题、列表名称和日期。
 
 #### 1. 部署 Worker（一次性）
 

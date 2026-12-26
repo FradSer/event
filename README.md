@@ -1,4 +1,4 @@
-# event ![Swift](https://img.shields.io/badge/Swift-5.9+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
+# event ![Swift](https://img.shields.io/badge/Swift-6.2+-F05138) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
 
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Twitter Follow](https://img.shields.io/twitter/follow/FradSer?style=social)](https://twitter.com/FradSer)
 
@@ -19,7 +19,7 @@ A pure Swift CLI tool for managing Apple Reminders and Calendar. On macOS it rea
 
 ## Requirements
 
-- Swift 5.9 or later
+- Swift 6.2 or later
 - **macOS** 14.0 or later — reads and writes Apple Reminders and Calendar directly via EventKit
 - **Linux** — no EventKit, so `event` works against a local SQLite database at `~/.local/share/event-sync/local.db`. Run `event sync` to populate it from Cloudflare D1, then use the same commands on that data
 
@@ -42,10 +42,27 @@ brew install event
 git clone https://github.com/FradSer/event.git
 cd event
 
-# Build and install
+# Linux (for macOS use the signed build below)
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
+
+### Standalone macOS build
+
+Run `scripts/build-and-sign.sh` from the repository root to build and verify
+`.build/standalone/event`. Use this file for local installation. The script
+embeds EventKit usage descriptions and signs the executable with the hardened
+runtime and identifier `me.frad.event`. It defaults to the host architecture.
+Pass `arm64` or `x86_64` to target a specific Mac. Release archives use this
+same ad hoc signature, which provides no Developer ID or notarization.
+Set `APPLE_SIGNING_IDENTITY` to select a signing identity from Keychain.
+Run `scripts/verify-signature.sh .build/standalone/event` to check the installed
+metadata without accessing personal data.
+
+macOS still decides which host is responsible for requesting access. A desktop
+launcher needs its own usage descriptions and applicable entitlements. Test
+access from the intended host. Signing the child cannot grant the host access.
+For encrypted sync, configure the same `EVENT_ENCRYPTION_KEY` on each device.
 
 ### First Run - Grant Permissions (macOS)
 
@@ -54,8 +71,15 @@ On first run, the tool requests access to Reminders and Calendar. If the system 
 **Recommended: Use AdvancedReminderEdit Shortcut**
 - Download [AdvancedReminderEdit](https://www.icloud.com/shortcuts/b578334075754da9ba6e50b501515808)
 - Open Shortcuts and run the shortcut once
-- This enables advanced reminder features: native tags, URL, and parent reminder support
-- Also triggers the system permission dialogs for Reminders and Calendar
+- The linked Shortcut can handle URL and parent reminder edits. Its published version may ignore `isFlagged` or skip tags. Verify these fields in Reminders before relying on them. The CLI prints a warning to stderr even when the Shortcut exits successfully.
+
+To repair a local copy of **AdvancedReminderEdit**, find the reminder by the input
+`title` and `list` and stop if there is no unique match. Save that result in a
+variable. If `isFlagged` is present, use **Edit Reminder** to set Flagged on that
+variable for `Yes` and clear it for `No`. If `tags` is present, split its value
+on commas and set Tags on the same saved reminder. Leave missing fields
+unchanged. Check the result in Reminders because EventKit cannot verify these
+fields. The CLI never replaces the installed Shortcut.
 
 Alternatively, enable permissions in System Settings:
 - System Settings > Privacy & Security > Reminders > Enable Terminal
@@ -82,6 +106,18 @@ event reminders create --title "Buy groceries" --tags "shopping,urgent"
 
 # Mark reminder complete
 event reminders update --id <REMINDER_ID> --completed
+
+# Alert at the due time and an hour before (needs a timed due date; no alarm is added by default)
+event reminders create --title "Call the bank" --due "2026-10-01 09:00:00" --alarm 0 --alarm 60
+
+# Replace, add to, or remove the time alerts (location alarms are kept)
+event reminders update --id <REMINDER_ID> --alarm 15
+event reminders update --id <REMINDER_ID> --add-alarm 1440
+event reminders update --id <REMINDER_ID> --clear-alarms
+
+# Move to another list (macOS). If EventKit refuses the move, AppleScript is used
+# instead: macOS asks for Automation access to Reminders, and the ID may change
+event reminders update --id <REMINDER_ID> --list "Work"
 
 # Repeat monthly (a repeat rule needs a due date)
 event reminders create --title "Pay rent" --due "2026-10-01 09:00:00" --recurrence monthly
@@ -149,6 +185,12 @@ event reminders lists create --name "Work"
 
 `event sync` keeps reminders, calendar events, and lists in sync across devices
 through a Cloudflare Worker backed by D1.
+
+**Location privacy.** Upgrade every syncing client. Updated clients encrypt
+the reminder’s location trigger, including its coordinates, on the next write
+of that record. Existing remote rows and backups are unchanged by installation.
+Older clients may still upload a plaintext copy of the trigger. Titles, list
+names and dates remain visible to the server.
 
 #### 1. Deploy the Worker (one-time)
 

@@ -3,11 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Add `--alarm` to `reminders create` and `--alarm` / `--add-alarm` / `--clear-alarms` to `reminders update`, in minutes before the due time (app)
 - Add `--recurrence` (with `--recurrence-interval/-end/-count/-days/-days-of-month/-months`) and `--clear-recurrence` to `reminders create` / `update` (app)
 - Add `occurrenceCount` to `recurrenceRules` in JSON output (mod)
 - Add `--recurrence-positions` to `reminders create` / `update`, e.g. the first weekday of the month (app)
+- Add `--list` to `reminders update` to move a reminder to another list, falling back to AppleScript (which may change the ID) when EventKit refuses the move (app)
 
 ### Fixed
+- Protect reminder geofence coordinates and titles inside the encrypted payload on upload. Retain read support for legacy records.
 - Build reminder due/start date components and read back recurrence end dates on the Gregorian calendar; on a Mac using a non-Gregorian system calendar an all-day due date of 2027-01-15 was stored as year 2570 and a rule end date of 2027-12-31 was reported as 2570-12-31 (app)
 - Format calendar event dates and the shared `yyyy-MM-dd` / `yyyy-MM-dd HH:mm:ss` formatters on the Gregorian calendar, so event reads and default calendar windows no longer report the system calendar's year (app)
 

@@ -69,8 +69,15 @@ On first run, the tool requests access to Reminders and Calendar. If the system 
 **Recommended: Use AdvancedReminderEdit Shortcut**
 - Download [AdvancedReminderEdit](https://www.icloud.com/shortcuts/b578334075754da9ba6e50b501515808)
 - Open Shortcuts and run the shortcut once
-- This enables advanced reminder features: native tags, URL, and parent reminder support
-- Also triggers the system permission dialogs for Reminders and Calendar
+- The linked Shortcut can handle URL and parent reminder edits. Its published version may ignore `isFlagged` or skip tags. Verify these fields in Reminders before relying on them. The CLI prints a warning to stderr even when the Shortcut exits successfully.
+
+To repair a local copy of **AdvancedReminderEdit**, find the reminder by the input
+`title` and `list` and stop if there is no unique match. Save that result in a
+variable. If `isFlagged` is present, use **Edit Reminder** to set Flagged on that
+variable for `Yes` and clear it for `No`. If `tags` is present, split its value
+on commas and set Tags on the same saved reminder. Leave missing fields
+unchanged. Check the result in Reminders because EventKit cannot verify these
+fields. The CLI never replaces the installed Shortcut.
 
 Alternatively, enable permissions in System Settings:
 - System Settings > Privacy & Security > Reminders > Enable Terminal

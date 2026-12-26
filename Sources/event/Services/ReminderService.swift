@@ -226,6 +226,18 @@
       return Reminder(from: ekReminder)
     }
 
+    // The published Shortcut can finish successfully without applying these
+    // fields. EventKit cannot read them back. Keep the warning outside stdout.
+    static func shortcutNote(tags: String?, flagged: Bool?) -> String? {
+      var fields: [String] = []
+      if tags != nil { fields.append("tags") }
+      if flagged != nil { fields.append("flagged") }
+      guard !fields.isEmpty else { return nil }
+      return "Note: AdvancedReminderEdit ran. Verify \(fields.joined(separator: " and ")) "
+        + "in Reminders because the installed Shortcut may skip these fields. "
+        + "The reminder was already saved.\n"
+    }
+
     /// Post-process reminder with advanced features via Shortcut
     private func postProcessReminder(
       id: String,
@@ -295,6 +307,9 @@
 
         do {
           _ = try await shortcutsService.runShortcut(name: shortcutName, input: payload)
+          if let note = Self.shortcutNote(tags: tags, flagged: flagged) {
+            DiagnosticNote.write(note)
+          }
           return
         } catch {
           DiagnosticNote.write("Note: Shortcut execution failed. Advanced features not set.\n")

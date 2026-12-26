@@ -14,6 +14,18 @@
     /// only need it as the required `EKReminder.init` dependency, never as an I/O sink.
     private lazy var store = EKEventStore()
 
+    func testShortcutNoteCoversBothFlagValuesAndTagsWithoutExposingTheirContents() {
+      XCTAssertNil(ReminderService.shortcutNote(tags: nil, flagged: nil))
+      for flagged in [false, true] {
+        let note = ReminderService.shortcutNote(tags: "private", flagged: flagged) ?? ""
+        XCTAssertTrue(note.contains("flagged"))
+        XCTAssertTrue(note.contains("tags"))
+        XCTAssertFalse(note.contains("private"))
+      }
+      XCTAssertFalse(ReminderService.shortcutNote(tags: "test", flagged: nil)?.contains("flagged") ?? true)
+      XCTAssertFalse(ReminderService.shortcutNote(tags: nil, flagged: false)?.contains("tags") ?? true)
+    }
+
     // MARK: - Helpers
 
     private func makeReminder(title: String) -> EKReminder {

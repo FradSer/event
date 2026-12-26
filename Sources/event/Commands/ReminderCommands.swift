@@ -348,13 +348,13 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "URL")
     var url: String?
 
-    @Option(help: "Comma-separated tags")
+    @Option(help: "Comma-separated tags (verify in Reminders after the Shortcut runs)")
     var tags: String?
 
     @Option(help: "Parent reminder title (for creating subtasks via Shortcut)")
     var parentTitle: String?
 
-    @Option(help: "Mark as flagged (true/false)")
+    @Option(help: "Flag (true/false), requires a Shortcut that handles isFlagged")
     var flagged: Bool?
 
     @OptionGroup var locationOptions: LocationOptions
@@ -462,7 +462,7 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "New notes")
     var notes: String?
 
-    @Option(help: "Comma-separated tags")
+    @Option(help: "Comma-separated tags (verify in Reminders after the Shortcut runs)")
     var tags: String?
 
     @Option(name: .shortAndLong, help: "New URL")
@@ -471,7 +471,7 @@ struct ReminderCommands: AsyncParsableCommand {
     @Option(help: "Parent reminder title (for converting to subtask)")
     var parentTitle: String?
 
-    @Option(help: "Mark as flagged (true/false)")
+    @Option(help: "Flag (true/false), requires a Shortcut that handles isFlagged")
     var flagged: Bool?
 
     @OptionGroup var locationOptions: LocationOptions

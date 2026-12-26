@@ -78,7 +78,8 @@ All commands support the `--json` flag to output results in JSON format, which i
 ### Update Reminders
 - Mark as completed: `event reminders update --id <UUID> --completed true` (or `--completed false` to uncheck)
 - Change title and priority: `event reminders update --id <UUID> --title "New Title" --priority 5`
-- Add/remove flag (requires Shortcut): `event reminders update --id <UUID> --flagged true` or `--flagged false`
+- Verify tags and flags in Reminders. The published Shortcut may ignore these fields even on successful exit.
+- Add/remove flag (requires a Shortcut that reads `isFlagged`): `event reminders update --id <UUID> --flagged true` or `--flagged false`
 - Move to another list: `event reminders update --id <UUID> --list "Work"` (other flags apply in the same call). Use the ID in the output afterwards: where EventKit refuses the move, the AppleScript fallback (needs Automation permission) may assign a new one
 - Clear a date: `event reminders update --id <UUID> --clear-due` (or `--clear-start`)
 - Remove location alarms: `event reminders update --id <UUID> --clear-location`

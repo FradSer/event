@@ -40,15 +40,14 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Build (macOS)
+      - name: Build and verify standalone CLI (macOS)
         if: matrix.platform == 'darwin'
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          TARGET_ARCH: ${{ matrix.arch == 'amd64' && 'x86_64' || 'arm64' }}
         run: |
-          # Fetch the SSH-URL apple-sync-kit dependency over anonymous HTTPS (public repo, no key).
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          ARCH_FLAG=""
-          [ "${{ matrix.arch }}" = "amd64" ] && ARCH_FLAG="--arch x86_64"
-          swift build -c release $ARCH_FLAG
-          echo "BIN_PATH=$(swift build -c release $ARCH_FLAG --show-bin-path)" >> "$GITHUB_ENV"
+          scripts/build-and-sign.sh "$TARGET_ARCH"
+          echo "BIN_PATH=.build/standalone" >> "$GITHUB_ENV"
 
       - name: Build (Linux)
         if: matrix.platform == 'linux'

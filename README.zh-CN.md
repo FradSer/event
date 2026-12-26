@@ -42,7 +42,7 @@ brew install event
 git clone https://github.com/FradSer/event.git
 cd event
 
-# 编译并安装
+# Linux 编译安装（macOS 请使用下方的签名构建）
 swift build -c release
 cp .build/release/event /usr/local/bin/
 ```
@@ -51,8 +51,9 @@ cp .build/release/event /usr/local/bin/
 
 在仓库根目录运行 `scripts/build-and-sign.sh`，即可构建并验证
 `.build/standalone/event`。安装时使用此文件。脚本嵌入 EventKit 用途说明，
-启用强化运行时，并使用 `me.frad.event` 作为签名标识符。默认使用本地测试用的
-临时签名。可通过 `APPLE_SIGNING_IDENTITY` 指定钥匙串中的签名身份。
+启用强化运行时，并使用 `me.frad.event` 作为签名标识符。默认构建当前机器的架构，
+也可传入 `arm64` 或 `x86_64` 指定目标架构。发布包使用相同的临时签名，
+不含 Developer ID 或公证。可通过 `APPLE_SIGNING_IDENTITY` 指定钥匙串中的签名身份。
 运行 `scripts/verify-signature.sh .build/standalone/event` 可检查签名和元数据，
 无需访问个人数据。
 

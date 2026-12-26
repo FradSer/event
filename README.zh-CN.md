@@ -154,6 +154,10 @@ event reminders lists create --name "工作"
 
 `event sync` 通过 Cloudflare Worker（后端为 D1）在多台设备之间同步提醒事项、日历事件和列表。
 
+**位置隐私**　请升级每台参与同步的设备。新版会在下次写入该条提醒时加密位置触发器，
+包括地点名称和经纬度。安装更新不会重写远端已有记录或备份。旧版客户端仍可能上传
+位置触发器的明文副本。服务器仍可看到提醒事项标题、列表名称和日期。
+
 #### 1. 部署 Worker（一次性）
 
 Worker 源码是 canonical [apple-sync-kit/worker](https://github.com/FradSer/apple-sync-kit/tree/main/worker)
